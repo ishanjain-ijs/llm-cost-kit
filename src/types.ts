@@ -39,6 +39,8 @@ export interface ModelPricing {
   reasoningPerMillion?: number;
   /** Optional note on where the numbers came from, e.g. "provider pricing page, Jan 2027". */
   source?: string;
+  /** ISO date these prices were last checked, e.g. "2027-01-01". Used by validatePricing. */
+  updatedAt?: string;
 }
 
 export interface CostOptions {
