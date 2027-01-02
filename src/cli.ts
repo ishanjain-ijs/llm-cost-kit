@@ -4,6 +4,10 @@ import { summarizeUsage, type UsageRecord } from "./aggregate.js";
 import { checkBudget } from "./budget.js";
 import { calculateCost, formatUsd } from "./calculate.js";
 import { PricingRegistry, parsePricingJson } from "./pricing.js";
+import { compareModels } from "./compare.js";
+import { comparisonToMarkdown, summaryToMarkdown } from "./report.js";
+import { isPricingValid, validatePricing } from "./validate.js";
+import type { ModelPricing } from "./types.js";
 
 export interface ParsedArgs {
   command: string;
@@ -40,7 +44,7 @@ function numberFlag(flags: ParsedArgs["flags"], name: string, fallback = 0): num
   return parsed;
 }
 
-function loadRegistry(flags: ParsedArgs["flags"]): PricingRegistry {
+function loadPricingEntries(flags: ParsedArgs["flags"]): ModelPricing[] {
   const path =
     (typeof flags.pricing === "string" && flags.pricing) ||
     process.env.LLM_COST_KIT_PRICING_FILE;
@@ -49,7 +53,21 @@ function loadRegistry(flags: ParsedArgs["flags"]): PricingRegistry {
       "Pass --pricing <file.json> or set LLM_COST_KIT_PRICING_FILE. See examples/pricing.example.json",
     );
   }
-  return new PricingRegistry(parsePricingJson(readFileSync(path, "utf8")));
+  return parsePricingJson(readFileSync(path, "utf8"));
+}
+
+function loadRegistry(flags: ParsedArgs["flags"]): PricingRegistry {
+  return new PricingRegistry(loadPricingEntries(flags));
+}
+
+function usageFromFlags(flags: ParsedArgs["flags"]) {
+  return {
+    inputTokens: numberFlag(flags, "input"),
+    outputTokens: numberFlag(flags, "output"),
+    cacheReadTokens: numberFlag(flags, "cache-read"),
+    cacheWriteTokens: numberFlag(flags, "cache-write"),
+    reasoningTokens: numberFlag(flags, "reasoning"),
+  };
 }
 
 const HELP = `llm-cost-kit - compute LLM costs correctly, cache and reasoning tokens included
@@ -59,7 +77,11 @@ Usage:
                     [--cache-read <n>] [--cache-write <n>] [--reasoning <n>]
                     [--batch] [--json]
   llm-cost-kit summarize --pricing pricing.json --file usage.jsonl
-                    [--budget <usd>] [--json]
+                    [--budget <usd>] [--json] [--format markdown]
+  llm-cost-kit compare --pricing pricing.json --input <n> --output <n>
+                    [--cache-read <n>] [--cache-write <n>] [--reasoning <n>]
+                    [--models a,b] [--batch] [--json] [--format markdown]
+  llm-cost-kit validate --pricing pricing.json [--max-age-days <n>] [--json]
   llm-cost-kit models --pricing pricing.json
 
 Token buckets are disjoint: if 8,000 of 10,000 input tokens were cache
@@ -90,13 +112,7 @@ export function run(argv: string[]): string {
     }
     const result = calculateCost(
       registry.get(model),
-      {
-        inputTokens: numberFlag(flags, "input"),
-        outputTokens: numberFlag(flags, "output"),
-        cacheReadTokens: numberFlag(flags, "cache-read"),
-        cacheWriteTokens: numberFlag(flags, "cache-write"),
-        reasoningTokens: numberFlag(flags, "reasoning"),
-      },
+      usageFromFlags(flags),
       { batchDiscountPercent: flags.batch ? 50 : 0 },
     );
     if (flags.json) {
@@ -114,6 +130,57 @@ export function run(argv: string[]): string {
       `  total       ${String(result.totalTokens).padStart(10)} tokens  ${formatUsd(result.totalUsd)}${result.batchDiscountPercent ? `  (after ${result.batchDiscountPercent}% batch discount)` : ""}`,
       "",
     ].join("\n");
+  }
+
+  if (command === "validate") {
+    const entries = loadPricingEntries(flags);
+    const issues = validatePricing(entries, {
+      maxAgeDays:
+        flags["max-age-days"] !== undefined
+          ? numberFlag(flags, "max-age-days")
+          : undefined,
+    });
+    if (flags.json) {
+      const out = JSON.stringify({ valid: isPricingValid(issues), issues }, null, 2) + "\n";
+      if (!isPricingValid(issues)) throw new Error(out.trim());
+      return out;
+    }
+    if (issues.length === 0) {
+      return `Pricing file OK: ${entries.length} models, no issues.\n`;
+    }
+    const report =
+      issues
+        .map((i) => `  ${i.level}${i.model ? ` [${i.model}]` : ""}: ${i.message}`)
+        .join("\n") + "\n";
+    if (!isPricingValid(issues)) {
+      throw new Error(`Pricing file has errors:\n${report.trim()}`);
+    }
+    return `Pricing file usable, with warnings:\n${report}`;
+  }
+
+  if (command === "compare") {
+    const models =
+      typeof flags.models === "string"
+        ? flags.models.split(",").map((m) => m.trim()).filter(Boolean)
+        : undefined;
+    const rows = compareModels(registry, usageFromFlags(flags), {
+      models,
+      batchDiscountPercent: flags.batch ? 50 : 0,
+    });
+    if (flags.json) {
+      return JSON.stringify(rows, null, 2) + "\n";
+    }
+    if (flags.format === "markdown") {
+      return comparisonToMarkdown(rows);
+    }
+    return (
+      rows
+        .map(
+          (row) =>
+            `  ${row.model.padEnd(24)} ${formatUsd(row.totalUsd).padStart(10)}  ${row.deltaVsCheapestUsd === 0 ? "cheapest" : `+${formatUsd(row.deltaVsCheapestUsd)} vs cheapest`}${row.usedFallbackPrice ? "  (fallback price)" : ""}`,
+        )
+        .join("\n") + "\n"
+    );
   }
 
   if (command === "summarize") {
@@ -147,6 +214,9 @@ export function run(argv: string[]): string {
 
     if (flags.json) {
       return JSON.stringify({ ...summary, ...(budget ? { budget } : {}) }, null, 2) + "\n";
+    }
+    if (flags.format === "markdown") {
+      return summaryToMarkdown(summary, budget);
     }
     const rows = summary.byModel.map(
       (m) =>

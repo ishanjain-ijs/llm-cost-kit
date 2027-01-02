@@ -1,0 +1,38 @@
+name: llm-cost-kit cost summary
+description: Price a JSONL usage log and write a markdown cost summary to the job summary
+inputs:
+  pricing-file:
+    description: Path to your pricing JSON file
+    required: true
+  usage-file:
+    description: Path to a JSONL usage log, one call per line
+    required: true
+  budget-usd:
+    description: Optional budget limit in USD, reported in the summary
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    - name: Build llm-cost-kit
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        npm ci --ignore-scripts
+        npm run build
+    - name: Validate pricing and summarise usage
+      shell: bash
+      run: |
+        node "${{ github.action_path }}/dist/cli.js" validate \
+          --pricing "${{ inputs.pricing-file }}"
+        budget_args=()
+        if [ -n "${{ inputs.budget-usd }}" ]; then
+          budget_args=(--budget "${{ inputs.budget-usd }}")
+        fi
+        node "${{ github.action_path }}/dist/cli.js" summarize \
+          --pricing "${{ inputs.pricing-file }}" \
+          --file "${{ inputs.usage-file }}" \
+          --format markdown "${budget_args[@]}" >> "$GITHUB_STEP_SUMMARY"
