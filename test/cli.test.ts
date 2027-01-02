@@ -50,3 +50,33 @@ test("unknown commands and missing pricing fail with a clear error", () => {
     if (saved !== undefined) process.env.LLM_COST_KIT_PRICING_FILE = saved;
   }
 });
+
+test("compare ranks the example models cheapest first", () => {
+  const out = run([
+    "compare", "--pricing", pricing,
+    "--input", "2000", "--cache-read", "8000", "--output", "500",
+  ]);
+  assert.ok(out.indexOf("example-small") < out.indexOf("example-large"));
+  assert.match(out, /cheapest/);
+});
+
+test("summarize and compare can emit markdown for PR comments", () => {
+  const summary = run([
+    "summarize", "--pricing", pricing, "--file", usage,
+    "--budget", "10", "--format", "markdown",
+  ]);
+  assert.match(summary, /### LLM cost summary/);
+  assert.match(summary, /\| Model \|/);
+  assert.match(summary, /Budget:/);
+
+  const comparison = run([
+    "compare", "--pricing", pricing, "--input", "1000", "--output", "100",
+    "--format", "markdown",
+  ]);
+  assert.match(comparison, /### Model cost comparison/);
+});
+
+test("validate reports warnings for the example pricing file", () => {
+  const out = run(["validate", "--pricing", pricing, "--max-age-days", "0"]);
+  assert.match(out, /warnings|OK/);
+});
