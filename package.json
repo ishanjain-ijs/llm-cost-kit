@@ -1,1 +1,40 @@
-{"author":"Ishan Jain","bin":{"llm-cost-kit":"dist/cli.js"},"description":"Compute LLM costs correctly across providers, including cache and reasoning tokens","devDependencies":{"@types/node":"^22.10.0","tsx":"^4.19.0","typescript":"^5.7.0"},"engines":{"node":">=20"},"keywords":["llm","cost","tokens","pricing","llmops","cli"],"license":"MIT","main":"dist/index.js","name":"llm-cost-kit","repository":{"type":"git","url":"git+https://github.com/ishanjain-ijs/llm-cost-kit.git"},"scripts":{"build":"tsc","dev":"tsx src/cli.ts","start":"node dist/cli.js --help","test":"tsx --test test/*.test.ts","typecheck":"tsc --noEmit"},"type":"module","types":"dist/index.d.ts","version":"0.1.0"}
+{
+  "author": "Ishan Jain",
+  "bin": {
+    "llm-cost-kit": "dist/cli.js"
+  },
+  "description": "Compute LLM costs correctly across providers, including cache and reasoning tokens",
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "llm",
+    "cost",
+    "tokens",
+    "pricing",
+    "llmops",
+    "cli"
+  ],
+  "license": "MIT",
+  "main": "dist/index.js",
+  "name": "llm-cost-kit",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ishanjain-ijs/llm-cost-kit.git"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsx src/cli.ts",
+    "start": "node dist/cli.js --help",
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "type": "module",
+  "types": "dist/index.d.ts",
+  "version": "0.2.0"
+}

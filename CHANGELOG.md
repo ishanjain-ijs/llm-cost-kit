@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.2.0 - 2027-01-02
+
+- `validatePricing`: catch duplicate models, negative or non-finite prices,
+  cache reads priced above input, missing sources and stale `updatedAt`
+  dates before they corrupt a cost report. New `updatedAt` field on pricing
+  entries.
+- `compareModels`: price the same token usage on every registered model,
+  ranked cheapest first with deltas and savings.
+- CLI: `validate` and `compare` commands, `--format markdown` on `summarize`
+  and `compare` for pull request comments and job summaries.
+- GitHub Action (`action.yml`): validate pricing and write a markdown cost
+  summary to the job summary in CI.
+
 ## v0.1.0 - 2027-01-01
 
 First release.
